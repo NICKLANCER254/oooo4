@@ -1,0 +1,501 @@
+-- Create Database
+CREATE DATABASE IF NOT EXISTS nicklancer_db;
+USE nicklancer_db;
+
+-- Users Table
+CREATE TABLE users (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    username VARCHAR(50) UNIQUE NOT NULL,
+    email VARCHAR(100) UNIQUE NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    full_name VARCHAR(100) NOT NULL,
+    phone VARCHAR(20),
+    role ENUM('client', 'admin') DEFAULT 'client',
+    is_active BOOLEAN DEFAULT TRUE,
+    last_login TIMESTAMP NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX idx_email (email),
+    INDEX idx_role (role)
+);
+
+-- Service Categories
+CREATE TABLE service_categories (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    name VARCHAR(100) NOT NULL,
+    slug VARCHAR(100) UNIQUE NOT NULL,
+    description TEXT,
+    display_order INT DEFAULT 0,
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Services
+CREATE TABLE services (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    category_id INT NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    slug VARCHAR(100) UNIQUE NOT NULL,
+    description TEXT,
+    short_description VARCHAR(255),
+    price DECIMAL(10,2) NOT NULL,
+    is_monthly BOOLEAN DEFAULT FALSE,
+    is_custom_quote BOOLEAN DEFAULT FALSE,
+    features JSON,
+    duration VARCHAR(50),
+    display_order INT DEFAULT 0,
+    is_popular BOOLEAN DEFAULT FALSE,
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (category_id) REFERENCES service_categories(id) ON DELETE CASCADE,
+    INDEX idx_category (category_id),
+    INDEX idx_slug (slug)
+);
+
+-- Bookings
+CREATE TABLE bookings (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    booking_code VARCHAR(20) UNIQUE NOT NULL,
+    client_id INT NOT NULL,
+    service_id INT NOT NULL,
+    client_name VARCHAR(100) NOT NULL,
+    client_email VARCHAR(100) NOT NULL,
+    client_phone VARCHAR(20) NOT NULL,
+    status ENUM('pending', 'confirmed', 'in_progress', 'completed', 'cancelled', 'on_hold') DEFAULT 'pending',
+    total_amount DECIMAL(10,2) NOT NULL,
+    deposit_amount DECIMAL(10,2) DEFAULT 0,
+    amount_paid DECIMAL(10,2) DEFAULT 0,
+    amount_due DECIMAL(10,2) GENERATED ALWAYS AS (total_amount - amount_paid) STORED,
+    project_details TEXT,
+    timeline ENUM('asap', '1_2_weeks', '1_month', '2_3_months', 'flexible') DEFAULT 'flexible',
+    start_date DATE,
+    expected_delivery_date DATE,
+    actual_delivery_date DATE,
+    admin_notes TEXT,
+    client_notes TEXT,
+    email_sent_to_admin BOOLEAN DEFAULT FALSE,
+    whatsapp_sent_to_admin BOOLEAN DEFAULT FALSE,
+    email_sent_to_client BOOLEAN DEFAULT FALSE,
+    whatsapp_sent_to_client BOOLEAN DEFAULT FALSE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    FOREIGN KEY (client_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (service_id) REFERENCES services(id) ON DELETE CASCADE,
+    INDEX idx_booking_code (booking_code),
+    INDEX idx_client (client_id),
+    INDEX idx_status (status),
+    INDEX idx_created_at (created_at)
+);
+
+-- Payments
+CREATE TABLE payments (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    booking_id INT NOT NULL,
+    payment_code VARCHAR(20) UNIQUE NOT NULL,
+    amount DECIMAL(10,2) NOT NULL,
+    payment_method ENUM('mpesa', 'bank_transfer', 'cash', 'paypal', 'other') DEFAULT 'mpesa',
+    transaction_id VARCHAR(100),
+    status ENUM('pending', 'completed', 'failed', 'refunded') DEFAULT 'pending',
+    payment_date TIMESTAMP NULL,
+    confirmed_at TIMESTAMP NULL,
+    confirmed_by INT,
+    notes TEXT,
+    receipt_url VARCHAR(255),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE,
+    FOREIGN KEY (confirmed_by) REFERENCES users(id) ON DELETE SET NULL,
+    INDEX idx_booking (booking_id),
+    INDEX idx_payment_code (payment_code),
+    INDEX idx_status (status)
+);
+
+-- Courses
+CREATE TABLE courses (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    name VARCHAR(100) NOT NULL,
+    slug VARCHAR(100) UNIQUE NOT NULL,
+    description TEXT,
+    price DECIMAL(10,2) NOT NULL,
+    duration_weeks INT NOT NULL,
+    level ENUM('beginner', 'intermediate', 'advanced') DEFAULT 'beginner',
+    features JSON,
+    syllabus JSON,
+    requirements TEXT,
+    zoom_link VARCHAR(255),
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+-- Course Enrollments
+CREATE TABLE course_enrollments (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    enrollment_code VARCHAR(20) UNIQUE NOT NULL,
+    course_id INT NOT NULL,
+    student_id INT NOT NULL,
+    student_name VARCHAR(100) NOT NULL,
+    student_email VARCHAR(100) NOT NULL,
+    student_phone VARCHAR(20) NOT NULL,
+    student_experience ENUM('beginner', 'intermediate', 'advanced') DEFAULT 'beginner',
+    preferred_schedule ENUM('weekdays_morning', 'weekdays_evening', 'weekends', 'flexible') DEFAULT 'flexible',
+    learning_goals TEXT,
+    status ENUM('pending', 'enrolled', 'completed', 'cancelled') DEFAULT 'pending',
+    enrolled_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    completed_at TIMESTAMP NULL,
+    email_sent_to_admin BOOLEAN DEFAULT FALSE,
+    whatsapp_sent_to_admin BOOLEAN DEFAULT FALSE,
+    email_sent_to_student BOOLEAN DEFAULT FALSE,
+    whatsapp_sent_to_student BOOLEAN DEFAULT FALSE,
+    FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE CASCADE,
+    FOREIGN KEY (student_id) REFERENCES users(id) ON DELETE CASCADE,
+    UNIQUE KEY unique_enrollment (course_id, student_id),
+    INDEX idx_enrollment_code (enrollment_code),
+    INDEX idx_course (course_id),
+    INDEX idx_student (student_id)
+);
+
+-- Contact Messages
+CREATE TABLE contact_messages (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    message_code VARCHAR(20) UNIQUE NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    email VARCHAR(100) NOT NULL,
+    subject VARCHAR(200) NOT NULL,
+    message TEXT NOT NULL,
+    ip_address VARCHAR(45),
+    user_agent TEXT,
+    email_sent_to_admin BOOLEAN DEFAULT FALSE,
+    whatsapp_sent_to_admin BOOLEAN DEFAULT FALSE,
+    email_sent_to_sender BOOLEAN DEFAULT FALSE,
+    is_responded BOOLEAN DEFAULT FALSE,
+    responded_at TIMESTAMP NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_message_code (message_code),
+    INDEX idx_email (email),
+    INDEX idx_created_at (created_at)
+);
+
+-- Notifications Log
+CREATE TABLE notifications_log (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    notification_type ENUM('booking', 'enrollment', 'contact', 'payment', 'system') NOT NULL,
+    reference_id VARCHAR(50) NOT NULL,
+    recipient_type ENUM('admin', 'client', 'student', 'visitor') NOT NULL,
+    recipient_email VARCHAR(100),
+    recipient_phone VARCHAR(20),
+    notification_method ENUM('email', 'whatsapp', 'sms', 'in_app') NOT NULL,
+    subject VARCHAR(200),
+    message TEXT NOT NULL,
+    status ENUM('pending', 'sent', 'failed', 'delivered') DEFAULT 'pending',
+    sent_at TIMESTAMP NULL,
+    delivery_confirmation JSON,
+    error_message TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_notification_type (notification_type),
+    INDEX idx_reference_id (reference_id),
+    INDEX idx_recipient (recipient_email, recipient_phone),
+    INDEX idx_status (status),
+    INDEX idx_created_at (created_at)
+);
+
+-- Technologies
+CREATE TABLE technologies (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    name VARCHAR(50) NOT NULL,
+    icon_class VARCHAR(50),
+    category ENUM('frontend', 'backend', 'database', 'mobile', 'devops', 'ai_ml') NOT NULL,
+    proficiency INT DEFAULT 50,
+    display_order INT DEFAULT 0,
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Projects Portfolio
+CREATE TABLE projects (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    title VARCHAR(100) NOT NULL,
+    slug VARCHAR(100) UNIQUE NOT NULL,
+    description TEXT,
+    short_description VARCHAR(255),
+    category VARCHAR(50),
+    technologies JSON,
+    project_url VARCHAR(255),
+    github_url VARCHAR(255),
+    image_url VARCHAR(255),
+    featured BOOLEAN DEFAULT FALSE,
+    display_order INT DEFAULT 0,
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    completed_date DATE
+);
+
+-- Testimonials
+CREATE TABLE testimonials (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    client_name VARCHAR(100) NOT NULL,
+    client_title VARCHAR(100),
+    client_company VARCHAR(100),
+    content TEXT NOT NULL,
+    rating INT CHECK (rating >= 1 AND rating <= 5),
+    project_type VARCHAR(50),
+    is_featured BOOLEAN DEFAULT FALSE,
+    is_approved BOOLEAN DEFAULT FALSE,
+    display_order INT DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Messages (Internal Communication)
+CREATE TABLE internal_messages (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    booking_id INT,
+    sender_id INT NOT NULL,
+    receiver_id INT NOT NULL,
+    message TEXT NOT NULL,
+    is_read BOOLEAN DEFAULT FALSE,
+    attachments JSON,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (booking_id) REFERENCES bookings(id) ON DELETE CASCADE,
+    FOREIGN KEY (sender_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (receiver_id) REFERENCES users(id) ON DELETE CASCADE,
+    INDEX idx_booking (booking_id),
+    INDEX idx_sender (sender_id),
+    INDEX idx_receiver (receiver_id)
+);
+
+-- Settings
+CREATE TABLE settings (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    setting_key VARCHAR(100) UNIQUE NOT NULL,
+    setting_value TEXT,
+    setting_type ENUM('string', 'number', 'boolean', 'json', 'array') DEFAULT 'string',
+    category VARCHAR(50),
+    description TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+-- System Logs
+CREATE TABLE system_logs (
+    id INT PRIMARY KEY AUTO_INCREMENT,
+    log_level ENUM('info', 'warning', 'error', 'debug') DEFAULT 'info',
+    module VARCHAR(50) NOT NULL,
+    action VARCHAR(100) NOT NULL,
+    details JSON,
+    user_id INT NULL,
+    ip_address VARCHAR(45),
+    user_agent TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_module (module),
+    INDEX idx_action (action),
+    INDEX idx_user (user_id),
+    INDEX idx_created_at (created_at)
+);
+
+-- Insert Default Data
+INSERT INTO users (username, email, password_hash, full_name, phone, role) VALUES
+('admin', 'nicholusmwariri40@gmail.com', '$2y$10$YourHashedPasswordHere', 'Nicklancer Admin', '254762674852', 'admin'),
+('client1', 'client@example.com', '$2y$10$YourHashedPasswordHere', 'John Doe', '254712345678', 'client');
+
+INSERT INTO service_categories (name, slug, description, display_order) VALUES
+('Web Development', 'web-development', 'Professional website development services', 1),
+('Android App Development', 'android-app-development', 'Mobile application development for Android', 2),
+('AI & Other Services', 'ai-other-services', 'Artificial Intelligence and specialized services', 3),
+('SEO Services', 'seo-services', 'Search Engine Optimization services', 4),
+('Government Services', 'government-services', 'Assistance with government applications and services', 5);
+
+INSERT INTO services (category_id, name, slug, description, price, features, duration) VALUES
+(1, 'Landing Page', 'landing-page', 'Single page design, contact form, responsive, basic SEO', 7000.00, 
+'["Responsive Design", "Contact Form", "Basic SEO", "Mobile Friendly", "1 Revision"]', '1-2 weeks'),
+(1, 'Simple E-commerce', 'simple-e-commerce', 'Up to 20 products, shopping cart, M-Pesa payment', 12000.00,
+'["Up to 20 Products", "Shopping Cart", "M-Pesa Integration", "Admin Panel", "Product Management"]', '2-3 weeks'),
+(2, 'Simple Android App', 'simple-android-app', 'Basic Android app with 3-5 screens, simple functionality', 30000.00,
+'["3-5 Screens", "Basic UI Design", "Simple Functionality", "APK File"]', '3-4 weeks'),
+(5, 'KUCCPS Applications', 'kuccps-applications', 'University and college placement applications assistance', 0.00,
+'["Application Assistance", "Document Verification", "Follow-up Support", "Status Tracking"]', '1-2 weeks'),
+(5, 'KRA Services', 'kra-services', 'Tax returns filing and PIN application assistance', 0.00,
+'["PIN Registration", "Tax Returns Filing", "iTax Support", "Compliance Check"]', '1 week');
+
+INSERT INTO technologies (name, icon_class, category, proficiency) VALUES
+('HTML5', 'fab fa-html5', 'frontend', 95),
+('CSS3', 'fab fa-css3-alt', 'frontend', 90),
+('JavaScript', 'fab fa-js-square', 'frontend', 88),
+('React', 'fab fa-react', 'frontend', 85),
+('Node.js', 'fab fa-node-js', 'backend', 82),
+('Python', 'fab fa-python', 'backend', 80),
+('PHP', 'fab fa-php', 'backend', 75),
+('MySQL', 'fas fa-database', 'database', 85),
+('MongoDB', 'fas fa-database', 'database', 80),
+('Git', 'fab fa-git-alt', 'devops', 90),
+('AWS', 'fab fa-aws', 'devops', 75),
+('Docker', 'fab fa-docker', 'devops', 70),
+('AI/ML', 'fas fa-brain', 'ai_ml', 85);
+
+INSERT INTO courses (name, slug, description, price, duration_weeks, level, features) VALUES
+('Web Development Mastery', 'web-development-mastery', 'Complete web development course', 15000.00, 8, 'beginner',
+'["HTML5 & CSS3", "JavaScript", "React", "Node.js", "MongoDB", "Deployment"]'),
+('Android App Development', 'android-app-development', 'Master Android app development', 20000.00, 10, 'intermediate',
+'["Java/Kotlin", "Firebase", "API Integration", "UI/UX Design", "Play Store Deployment"]'),
+('Python & AI Programming', 'python-ai-programming', 'Learn Python and AI development', 18000.00, 12, 'beginner',
+'["Python Basics", "Data Science", "Machine Learning", "AI Models", "NLP"]');
+
+INSERT INTO settings (setting_key, setting_value, setting_type, category, description) VALUES
+('site_name', 'Nicklancer', 'string', 'general', 'Website name'),
+('site_email', 'nicholusmwariri40@gmail.com', 'string', 'general', 'Primary contact email'),
+('admin_email', 'nicholusmwariri40@gmail.com', 'string', 'notifications', 'Admin email for alerts'),
+('admin_whatsapp', '254762674852', 'string', 'notifications', 'Admin WhatsApp for alerts'),
+('whatsapp_number', '+254762674852', 'string', 'contact', 'Public WhatsApp contact number'),
+('currency', 'KES', 'string', 'payment', 'Default currency'),
+('deposit_percentage', '50', 'number', 'payment', 'Required deposit percentage'),
+('enable_email_notifications', '1', 'boolean', 'notifications', 'Enable email notifications'),
+('enable_whatsapp_notifications', '1', 'boolean', 'notifications', 'Enable WhatsApp notifications'),
+('auto_send_client_confirmation', '1', 'boolean', 'notifications', 'Auto-send client confirmation'),
+('email_subject_booking', '🎯 NEW BOOKING - Nicklancer Portfolio', 'string', 'notifications', 'Booking email subject'),
+('email_subject_enrollment', '🎓 NEW COURSE ENROLLMENT - Nicklancer Portfolio', 'string', 'notifications', 'Enrollment email subject'),
+('email_subject_contact', '📧 NEW CONTACT MESSAGE - Nicklancer Portfolio', 'string', 'notifications', 'Contact email subject');
+
+-- Views for reporting
+CREATE VIEW booking_notifications_view AS
+SELECT 
+    b.booking_code,
+    b.client_name,
+    b.client_email,
+    b.client_phone,
+    s.name as service_name,
+    b.total_amount,
+    b.status,
+    b.email_sent_to_admin,
+    b.whatsapp_sent_to_admin,
+    b.email_sent_to_client,
+    b.whatsapp_sent_to_client,
+    b.created_at
+FROM bookings b
+JOIN services s ON b.service_id = s.id;
+
+CREATE VIEW enrollment_notifications_view AS
+SELECT 
+    ce.enrollment_code,
+    ce.student_name,
+    ce.student_email,
+    ce.student_phone,
+    c.name as course_name,
+    c.price,
+    ce.status,
+    ce.email_sent_to_admin,
+    ce.whatsapp_sent_to_admin,
+    ce.email_sent_to_student,
+    ce.whatsapp_sent_to_student,
+    ce.enrolled_at
+FROM course_enrollments ce
+JOIN courses c ON ce.course_id = c.id;
+
+-- Stored Procedure for sending notifications
+DELIMITER //
+
+CREATE PROCEDURE log_notification(
+    IN p_notification_type ENUM('booking', 'enrollment', 'contact', 'payment', 'system'),
+    IN p_reference_id VARCHAR(50),
+    IN p_recipient_type ENUM('admin', 'client', 'student', 'visitor'),
+    IN p_recipient_email VARCHAR(100),
+    IN p_recipient_phone VARCHAR(20),
+    IN p_notification_method ENUM('email', 'whatsapp', 'sms', 'in_app'),
+    IN p_subject VARCHAR(200),
+    IN p_message TEXT,
+    IN p_status ENUM('pending', 'sent', 'failed', 'delivered')
+)
+BEGIN
+    INSERT INTO notifications_log (
+        notification_type,
+        reference_id,
+        recipient_type,
+        recipient_email,
+        recipient_phone,
+        notification_method,
+        subject,
+        message,
+        status,
+        sent_at
+    ) VALUES (
+        p_notification_type,
+        p_reference_id,
+        p_recipient_type,
+        p_recipient_email,
+        p_recipient_phone,
+        p_notification_method,
+        p_subject,
+        p_message,
+        p_status,
+        CASE WHEN p_status = 'sent' THEN NOW() ELSE NULL END
+    );
+END //
+
+DELIMITER ;
+
+-- Triggers for automatic notifications tracking
+DELIMITER //
+
+CREATE TRIGGER after_booking_insert
+AFTER INSERT ON bookings
+FOR EACH ROW
+BEGIN
+    -- Log the booking notification
+    INSERT INTO system_logs (log_level, module, action, details, created_at)
+    VALUES ('info', 'bookings', 'new_booking_created', 
+            JSON_OBJECT('booking_code', NEW.booking_code, 'client_email', NEW.client_email, 'amount', NEW.total_amount),
+            NOW());
+END //
+
+CREATE TRIGGER after_enrollment_insert
+AFTER INSERT ON course_enrollments
+FOR EACH ROW
+BEGIN
+    -- Log the enrollment notification
+    INSERT INTO system_logs (log_level, module, action, details, created_at)
+    VALUES ('info', 'enrollments', 'new_enrollment_created', 
+            JSON_OBJECT('enrollment_code', NEW.enrollment_code, 'student_email', NEW.student_email, 'course_id', NEW.course_id),
+            NOW());
+END //
+
+CREATE TRIGGER after_contact_message_insert
+AFTER INSERT ON contact_messages
+FOR EACH ROW
+BEGIN
+    -- Log the contact message
+    INSERT INTO system_logs (log_level, module, action, details, created_at)
+    VALUES ('info', 'contact', 'new_contact_message', 
+            JSON_OBJECT('message_code', NEW.message_code, 'sender_email', NEW.email, 'subject', NEW.subject),
+            NOW());
+END //
+
+DELIMITER ;
+
+-- Indexes for performance
+CREATE INDEX idx_bookings_notifications ON bookings(email_sent_to_admin, whatsapp_sent_to_admin, created_at);
+CREATE INDEX idx_enrollments_notifications ON course_enrollments(email_sent_to_admin, whatsapp_sent_to_admin, enrolled_at);
+CREATE INDEX idx_contact_notifications ON contact_messages(email_sent_to_admin, whatsapp_sent_to_admin, created_at);
+CREATE INDEX idx_notifications_status ON notifications_log(status, created_at);
+CREATE INDEX idx_system_logs_module ON system_logs(module, created_at);
+
+-- Sample data for testing notifications
+INSERT INTO bookings (
+    booking_code, client_id, service_id, client_name, client_email, client_phone,
+    status, total_amount, deposit_amount, amount_paid, project_details, timeline
+) VALUES (
+    'BK-2024001', 2, 1, 'John Doe', 'client@example.com', '254712345678',
+    'pending', 7000.00, 3500.00, 0.00, 'Need a landing page for my new business', 'asap'
+);
+
+INSERT INTO course_enrollments (
+    enrollment_code, course_id, student_id, student_name, student_email, student_phone,
+    student_experience, preferred_schedule, learning_goals, status
+) VALUES (
+    'ENR-2024001', 1, 2, 'Jane Smith', 'jane@example.com', '254723456789',
+    'beginner', 'weekends', 'I want to become a full-stack developer', 'pending'
+);
+
+INSERT INTO contact_messages (
+    message_code, name, email, subject, message
+) VALUES (
+    'MSG-2024001', 'Robert Johnson', 'robert@example.com', 'Website Consultation',
+    'I need a consultation for my e-commerce website project.'
+);
